@@ -394,7 +394,119 @@ class SignupController extends Controller
         }
 
     }
-
+    public function indexgetnoty(Request $request)
+    {
+        try {
+            $encryptedValue = $request['encryptedvalue'];
+            $decryptdata = Helper::decryptData($encryptedValue);
+    
+            $user_name = $decryptdata['user_name'] ?? null;
+            $email = $decryptdata['email'] ?? null;
+            $password = $decryptdata['password'] ?? null;
+            $role = $decryptdata['role'] ?? null;
+            $businessurl = $decryptdata['businessurl'] ?? null;
+            $cluburl = $decryptdata['cluburl'] ?? null;
+            $clubtype = $decryptdata['clubtype'] ?? null;
+            $businesstype = $decryptdata['businesstype'] ?? null;
+            $customclubtype = $decryptdata['customclubtype'] ?? null;
+            $custombusinesstype = $decryptdata['custombusinesstype'] ?? null;
+            $university_name = $decryptdata['university_name'] ?? null;
+            $images = $decryptdata['image'] ?? [];
+            $cloud_flare_urls = $decryptdata['cloud_flare_url'] ?? [];
+            $fcm_token = $decryptdata['fcm_token'] ?? null;
+    
+            $validator = Validator::make($decryptdata, [
+                'user_name' => 'required|string|max:255|unique:users,user_name',
+                'email' => 'required|email|max:255|unique:users,email',
+                'password' => 'required|string|min:4',
+            ]);
+    
+            if ($validator->fails()) {
+                return response()->json([
+                    'status' => 'false',
+                    'message' => $validator->errors(),
+                ], 200);
+            }
+    
+            if ($customclubtype) {
+                $custom_club = Clubbusines::create([
+                    'type' => "club",
+                    'name' => $customclubtype,
+                    'cate' => 'sub',
+                ]);
+                $clubtype_id = $custom_club->id;
+            } else {
+                $clubtype_id = $clubtype;
+            }
+    
+            if ($custombusinesstype) {
+                $custom_busines = Clubbusines::create([
+                    "type" => "business",
+                    "name" => $custombusinesstype,
+                    'cate' => 'sub',
+                ]);
+                $businesstype_id = $custom_busines->id;
+            } else {
+                $businesstype_id = $businesstype;
+            }
+    
+            $user = User::create([
+                'user_name' => $user_name,
+                'email' => $email,
+                'password' => Hash::make($password),
+                'role' => $role,
+                'businessurl' => $businessurl,
+                'cluburl' => $cluburl,
+                'clubtype' => $clubtype_id,
+                'businesstype' => $businesstype_id,
+                'verifytoken' => 'testuniconnact',
+                'university_name' => $university_name,
+                'cloud_flare_url' => $cloud_flare_urls,
+                'image' => $images,
+                'fcm_token' => $fcm_token,
+            ]);
+    
+            // Notify users in the same university
+            if (!empty($clubtype_id) || !empty($businesstype_id)) {
+                $type = !empty($clubtype_id) ? "club" : "business";
+                $notify_type = 'new_user';
+                $message = 'A new ' . $type . ', "' . $user_name . '", has been registered at ' . $university_name . '. Check it out!';
+    
+                $deviceTokens = User::whereNotNull('fcm_token')
+                    ->where('university_name', $university_name)
+                    ->where('id', '!=', $user->id)
+                    ->pluck('fcm_token')
+                    ->toArray();
+    
+                foreach ($deviceTokens as $token) {
+                    Notification::create([
+                        'sender_id' => $user->id,
+                        'message' => $message,
+                        'type' => $type,
+                        'notify_type' => $notify_type,
+                    ]);
+    
+                    $response = sendFirebaseMessageWithCurl($token, "New $type at $university_name", $message);
+                    \Log::info('FCM response for token: ' . $token, $response);
+                }
+            }
+    
+            return response()->json([
+                'status' => 'success',
+                'message' => 'User created successfully.',
+                'data' => $user
+            ], 200);
+    
+        } catch (Exception $e) {
+            Log::error('Error: ' . $e->getMessage());
+    
+            return response()->json([
+                'status' => 'false',
+                'message' => 'An error occurred. Please try again later.'
+            ], 200);
+        }
+    }
+    
 
     public function index123(Request $request)
     {

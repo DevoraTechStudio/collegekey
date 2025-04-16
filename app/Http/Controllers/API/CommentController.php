@@ -126,6 +126,37 @@ class CommentController extends Controller
             'response' => $response,
         ], 200);
     }
+// add these for push noty
+
+//     $deviceTokens = User::whereNotNull('fcm_token')
+//     ->where('university_name', $user->university_name)
+//     ->where('id', '!=', $sender_id)
+//     ->pluck('fcm_token')
+//     ->toArray();
+
+// // Send push notifications
+// $responses = [];
+// if (!empty($deviceTokens)) {
+//     foreach ($deviceTokens as $token) {
+//         $response = sendFirebaseMessageWithCurl(
+//             $token,
+//             'New Comment',
+//             $Notifications->message
+//         );
+//         $responses[] = $response;
+//         \Log::info('FCM response for token: ' . $token, $response);
+//     }
+// }
+
+
+
+
+
+
+
+
+
+
     // public function sendNotification($deviceToken, $title, $body)
     // {
     //     Log::error("title title: " . $title);

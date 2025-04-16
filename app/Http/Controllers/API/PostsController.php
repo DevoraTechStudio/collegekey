@@ -268,7 +268,108 @@ class PostsController extends Controller
         }
     }
 
-
+    public function addpostnewoflocal(Request $request)
+    {
+        try {
+            $encryptedValue = $request->input('encryptedvalue');
+            $decryptedRequest = Helper::decryptData($encryptedValue);
+    
+            Log::info('Decrypted Request:', $decryptedRequest);
+    
+            $userid = $decryptedRequest['userid'] ?? null;
+            $verifytoken = $decryptedRequest['verifytoken'] ?? null;
+            $caption = $decryptedRequest['caption'] ?? null;
+            $post_type = $decryptedRequest['post_type'] ?? null;
+            $url = $decryptedRequest['url'] ?? null;
+            $images = $decryptedRequest['images'] ?? [];
+            $cloud_flare_urls = $decryptedRequest['images_url'] ?? [];
+            $thumbnail = $decryptedRequest['thumbnail'] ?? [];
+    
+            if (!$userid || !$verifytoken) {
+                return response()->json([
+                    'status' => 'false',
+                    'message' => 'User ID or verify token is missing.',
+                ], 400);
+            }
+    
+            $user = User::find($userid);
+            if (!$user) {
+                return response()->json([
+                    'status' => 'false',
+                    'message' => 'User not found.',
+                ], 404);
+            }
+    
+            if ($user->verifytoken !== $verifytoken) {
+                return response()->json([
+                    'status' => 'false',
+                    'message' => 'Invalid token.',
+                ], 403);
+            }
+    
+            $post = Post::create([
+                'caption' => $caption,
+                'user_id' => $userid,
+                'url' => $url,
+                'post_type' => $post_type,
+            ]);
+    
+            Log::info('Post created successfully:', ['post_id' => $post->id]);
+    
+            foreach ($images as $key => $imageName) {
+                Postimages::create([
+                    'post_id' => $post->id,
+                    'images' => $imageName,
+                    'cloud_flare_url' => $cloud_flare_urls[$key] ?? null,
+                    'thumbnail' => $thumbnail[$key] ?? null,
+                ]);
+            }
+    
+            $message = "{$user->user_name} created a new post! Check it out!";
+            $notify_type = 'new_post';
+            $type = !empty($images) ? "media" : "discussion";
+    
+            // 🔔 Send push to all users in the same university (excluding sender)
+            $deviceTokens = User::whereNotNull('fcm_token')
+                ->where('university_name', $user->university_name)
+                ->where('id', '!=', $userid)
+                ->pluck('fcm_token')
+                ->toArray();
+    
+            $responses = [];
+            foreach ($deviceTokens as $token) {
+                Notification::create([
+                    'sender_id' => $userid,
+                    'post_id' => $post->id,
+                    'message' => $message,
+                    'type' => $type,
+                    'notify_type' => $notify_type,
+                ]);
+    
+                $response = sendFirebaseMessageWithCurl($token, 'New Post', $message);
+                $responses[] = $response;
+                Log::info('FCM response for token: ' . $token, $response);
+            }
+    
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Post created and notifications sent.',
+                'data' => $post,
+            ], 201);
+    
+        } catch (\Exception $e) {
+            Log::error('Error creating post:', [
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+    
+            return response()->json([
+                'status' => 'false',
+                'message' => 'An error occurred. Please try again later.',
+            ], 500);
+        }
+    }
+    
     public function addpost234234(Request $request)
     {
 

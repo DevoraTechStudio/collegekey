@@ -9,6 +9,18 @@ use App\Http\Controllers\TypeController;
 use Illuminate\Support\Facades\Route;
 
 
+
+Route::get('/test-fcm', function () {
+    $deviceToken = 'dqsWvsPf8EIUtkzl7AqxbF:APA91bH6VcYWFwddhI6qGcHE67qoa-XvtKac2Z6eLv8JOGfojdGxfQ3bCs9SX3vbAHD4m4B73ntmO3Mr-zBfBHyJrB95Lq6Du-t4tAy0KrJH-5xiUV7Zfyw';
+    $title = 'Test Notification';
+    $body = 'This is a test message from local';
+
+    $result = sendFirebaseMessageWithCurl($deviceToken, $title, $body);
+
+    dd($result);
+});
+
+
 // Show login form
 Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
 
