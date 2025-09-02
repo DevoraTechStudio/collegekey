@@ -12,6 +12,7 @@ use App\Models\Notification;
 use App\Models\Hidepost;
 use App\Models\Hideaccount;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\log;
@@ -152,7 +153,7 @@ class PostsController extends Controller
 
 
 
-    public function addpost(Request $request)
+    public function addpostnewoflocal(Request $request)
     {
         try {
             // Decrypt the request payload
@@ -171,7 +172,7 @@ class PostsController extends Controller
             $images = $decryptedRequest['images'] ?? [];
             $cloud_flare_urls = $decryptedRequest['images_url'] ?? [];
             $thumbnail = $decryptedRequest['thumbnail'] ?? [];
-          
+
             // Validate required fields
             if (!$userid || !$verifytoken) {
                 return response()->json([
@@ -227,7 +228,7 @@ class PostsController extends Controller
             if ($savedPostUsers->isNotEmpty()) {
                 foreach ($savedPostUsers as $savedUserId) {
                     $student = User::find($savedUserId);
-            
+
                     if ($student) {
                         $message = "{$student->user_name} created a new post! Check it out!";
                         $notify_type = 'new_post';
@@ -240,13 +241,13 @@ class PostsController extends Controller
                             'type' => $type,
                             'notify_type' => $notify_type,
                         ]);
-            
+
                         // Send push notification
                         Helper::sendPushNotification($student->fcm_token, "New Post", $message);
                     }
                 }
             }
-            
+
 
             return response()->json([
                 'status' => 'success',
@@ -268,7 +269,7 @@ class PostsController extends Controller
         }
     }
 
-    public function addpostnewoflocal(Request $request)
+    public function addpost(Request $request)
     {
         try {
             $encryptedValue = $request->input('encryptedvalue');
@@ -280,6 +281,8 @@ class PostsController extends Controller
             $verifytoken = $decryptedRequest['verifytoken'] ?? null;
             $caption = $decryptedRequest['caption'] ?? null;
             $post_type = $decryptedRequest['post_type'] ?? null;
+            $clubbusiness_id = $decryptedRequest['clubbusiness_id'] ?? null;
+            $user_type = $decryptedRequest['user_type'] ?? null;
             $url = $decryptedRequest['url'] ?? null;
             $images = $decryptedRequest['images'] ?? [];
             $cloud_flare_urls = $decryptedRequest['images_url'] ?? [];
@@ -312,6 +315,8 @@ class PostsController extends Controller
                 'user_id' => $userid,
                 'url' => $url,
                 'post_type' => $post_type,
+                'clubbusiness_id' => $clubbusiness_id,
+                'user_type' => $user_type,
             ]);
     
             Log::info('Post created successfully:', ['post_id' => $post->id]);
@@ -325,28 +330,47 @@ class PostsController extends Controller
                 ]);
             }
     
-            $message = "{$user->user_name} created a new post! Check it out!";
-            $notify_type = 'new_post';
             $type = !empty($images) ? "media" : "discussion";
+            $notify_type = "New Post Alert!";
+            $message = "{$user->user_name} created a new {$type} post! Check it out now!";
     
-            // 🔔 Send push to all users in the same university (excluding sender)
             $deviceTokens = User::whereNotNull('fcm_token')
                 ->where('university_name', $user->university_name)
                 ->where('id', '!=', $userid)
                 ->pluck('fcm_token')
                 ->toArray();
     
-            $responses = [];
-            foreach ($deviceTokens as $token) {
-                Notification::create([
+            $userData = $user->only(['id', 'user_name', 'profile_image']);
+            $postImages = Postimages::where('post_id', $post->id)
+                ->get(['images', 'cloud_flare_url', 'thumbnail']);
+    
+            // 🛠️ FLATTENED FCM-COMPATIBLE PAYLOAD
+            $extraData = [
+                'notification_type' => 'new_post',
+                'post_id' => (string)$post->id,
+                'post_caption' => $post->caption ?? '',
+                'post_type' => $post->post_type ?? '',
+                'post_url' => $post->url ?? '',
+                'post_created_at' => $post->created_at->toDateTimeString(),
+    
+                'user_id' => (string)$user->id,
+                'user_name' => $user->user_name ?? '',
+                'user_profile_image' => $user->image ?? '',
+                'user_cloud_flare_url' => $user->cloud_flare_url ?? '',
+    
+                'post_images_json' => json_encode($postImages),
+            ];
+     Notification::create([
                     'sender_id' => $userid,
                     'post_id' => $post->id,
                     'message' => $message,
                     'type' => $type,
                     'notify_type' => $notify_type,
                 ]);
-    
-                $response = sendFirebaseMessageWithCurl($token, 'New Post', $message);
+
+            $responses = [];
+            foreach ($deviceTokens as $token) {
+                $response = sendFirebaseMessageWithCurl($token, $notify_type, $message, $extraData);
                 $responses[] = $response;
                 Log::info('FCM response for token: ' . $token, $response);
             }
@@ -354,7 +378,11 @@ class PostsController extends Controller
             return response()->json([
                 'status' => 'success',
                 'message' => 'Post created and notifications sent.',
-                'data' => $post,
+                'data' => [
+                    'post' => $post,
+                    'user' => $userData,
+                    'post_images' => $postImages,
+                ],
             ], 201);
     
         } catch (\Exception $e) {
@@ -370,6 +398,8 @@ class PostsController extends Controller
         }
     }
     
+    
+
     public function addpost234234(Request $request)
     {
 
@@ -498,7 +528,7 @@ class PostsController extends Controller
 
             // Find the user by userid
             $user = User::find($userid);
-            
+
             $university = $user->university_name;
 
             if (!$user) {
@@ -551,7 +581,13 @@ class PostsController extends Controller
             // }
 
 
-            $postQuery = Post::with(['postimages', 'user'])
+            $postQuery = Post::with([
+                    'postimages', 
+                    'user',
+                    'comments.sender',    // Load comments with sender
+                    'comments.receiver',  // Load comments with receiver
+                    'comments.replies'   // Load replies for each comment
+                ])->where('is_deleted', 0)
                 ->whereHas('user', fn($q) => $q->where('university_name', $university))
                 ->whereNotIn('id', $hiddenPostIds)
                 ->orderBy('created_at', 'desc');
@@ -567,7 +603,7 @@ class PostsController extends Controller
             // $posts = $postQuery->get(); 
 
             // Apply pagination
-          
+
 
             if ($page_request === null) {
                 $posts = $postQuery->get();
@@ -617,7 +653,7 @@ class PostsController extends Controller
 
 
 
-   
+
 
 
 
@@ -732,7 +768,12 @@ class PostsController extends Controller
         $page_request = $request['page_request'] ?? null;
         $per_page = 10; // Number of records per page
 
-     
+        $hiddenPostIds = Hideaccount::where('user_id', $userid)
+            ->pluck('account_id')
+            ->toArray();
+
+
+
 
         try {
 
@@ -758,21 +799,31 @@ class PostsController extends Controller
 
 
             // If 'post_type' exists, filter posts by this type
-            $savePost = SavedPost::with(['post.postimages', 'user'])
-                ->where('user_id', $userid)
-                ->whereHas('post', function ($query) use ($post_type) {
-                    $query->where('post_type', $post_type);
-                })
-                ->orderBy('created_at', 'desc');
-            
-                if ($page_request === null) {
-                    $posts = $savePost->get();
-                } else {
-                    $posts = $savePost->skip(($page_request - 1) * $per_page)
-                        ->take($per_page)
-                        ->get();
-                }
-               
+$savePost = SavedPost::with([
+        'post.postimages',
+        'post.user',
+        'post.comments.sender',
+        'post.comments.receiver',
+        'post.comments.replies'
+    ])
+    ->where('user_id', $userid)
+    ->whereHas('post', function ($query) use ($post_type, $hiddenPostIds) {
+        $query->where('post_type', $post_type)
+              ->where('is_deleted', 0)
+              ->whereNotIn('id', $hiddenPostIds); // Exclude hidden posts
+    })
+    ->orderBy('created_at', 'desc');
+
+
+
+            if ($page_request === null) {
+                $posts = $savePost->get();
+            } else {
+                $posts = $savePost->skip(($page_request - 1) * $per_page)
+                    ->take($per_page)
+                    ->get();
+            }
+
 
 
 
@@ -846,7 +897,7 @@ class PostsController extends Controller
 
 
             // If 'post_type' exists, filter posts by this type
-            $post = Post::with(['postimages', 'user'])->where('post_type', $post_type)->where('user_id', $userid)->orderBy('created_at', 'desc');
+            $post = Post::with(['postimages', 'user'])->where('post_type', $post_type)->where('user_id', $userid)->where('is_deleted', 0)->orderBy('created_at', 'desc');
 
 
             if ($page_request === null) {
@@ -889,7 +940,7 @@ class PostsController extends Controller
 
 
 
-public function myposttest(Request $request)
+    public function myposttest(Request $request)
     {
 
 
@@ -909,7 +960,7 @@ public function myposttest(Request $request)
 
             // Find the user by userid 
             $user = User::find($userid);
-// return $request;
+            // return $request;
             if (!$user) {
                 return response()->json([
                     'status' => 'false',
@@ -966,7 +1017,145 @@ public function myposttest(Request $request)
         }
     }
 
+    public function deletepost(Request $request)
+    {
+        // Log the incoming encrypted value
+        Log::info('deletepost: Incoming encryptedValue: ' . $request['encryptedvalue']);
 
+        $encryptedValue = $request['encryptedvalue'];
+        $requestdata = Helper::decryptData($encryptedValue);
+
+        // Log the decrypted request data
+        Log::info('deletepost: Decrypted requestData: ' . json_encode($requestdata));
+
+        $userid = $requestdata['userid'] ?? null;
+        $verifytoken = $requestdata['verifytoken'] ?? null;
+        $post_id = $requestdata['post_id'] ?? null;
+
+        // Log extracted variables
+        Log::info('deletepost: Extracted - UserID: ' . $userid . ', VerifyToken: ' . $verifytoken . ', PostID: ' . $post_id);
+
+        try {
+            // Find the user
+            $user = User::find($userid);
+            if (!$user) {
+                Log::info('deletepost: User not found for UserID: ' . $userid);
+                return response()->json([
+                    'status' => 'false',
+                    'message' => 'User not found.'
+                ], 200);
+            }
+            // Log user found
+            Log::info('deletepost: User found: ' . $user->id);
+
+
+            // Check token
+            if ($user->verifytoken !== $verifytoken) {
+                Log::info('deletepost: Invalid token for UserID: ' . $userid . '. Provided token: ' . $verifytoken . ', User token: ' . $user->verifytoken);
+                return response()->json([
+                    'status' => 'false',
+                    'message' => 'Invalid token.'
+                ], 200);
+            }
+            Log::info('deletepost: Token verified for UserID: ' . $userid);
+
+
+            // Check if post exists and belongs to user
+            $post = Post::where('id', $post_id)->where('user_id', $userid)->first();
+            if (!$post) {
+                Log::info('deletepost: Post not found or does not belong to user. PostID: ' . $post_id . ', UserID: ' . $userid);
+                return response()->json([
+                    'status' => 'false',
+                    'message' => 'Post not found.'
+                ], 200);
+            }
+            // Log post found
+            Log::info('deletepost: Post found: ' . $post->id . ' for UserID: ' . $userid);
+
+
+            // Soft delete by setting is_deleted = 1
+            $post->is_deleted = 1;
+            $post->save();
+            log::info('deletepost: Post soft deleted: ' . $post_id);
+
+            DB::table('notifications')
+                ->where('post_id', $post_id)
+                ->delete();
+            Log::info('deletepost: Notifications deleted for PostID: ' . $post_id);
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Post deleted successfully.'
+            ], 200);
+
+        } catch (Exception $e) {
+            Log::error('deletepost: Error deleting post: ' . $e->getMessage() . ' for UserID: ' . $userid . ', PostID: ' . $post_id);
+
+            return response()->json([
+                'status' => 'false',
+                'message' => 'An error occurred. Please try again later.'
+            ], 200);
+        }
+    }
+    public function deletepost_old(Request $request)
+    {
+        $encryptedValue = $request['encryptedvalue'];
+        $requestdata = Helper::decryptData($encryptedValue);
+    
+        $userid = $requestdata['userid'] ?? null;
+        $verifytoken = $requestdata['verifytoken'] ?? null;
+        $post_id = $requestdata['post_id'] ?? null;
+    
+        try {
+            // Find the user
+            $user = User::find($userid);
+            if (!$user) {
+                return response()->json([
+                    'status' => 'false',
+                    'message' => 'User not found.'
+                ], 200);
+            }
+    
+            // Check token
+            if ($user->verifytoken !== $verifytoken) {
+                return response()->json([
+                    'status' => 'false',
+                    'message' => 'Invalid token.'
+                ], 200);
+            }
+    
+            // Check if post exists and belongs to user
+            $post = Post::where('id', $post_id)->where('user_id', $userid)->first();
+            if (!$post) {
+                return response()->json([
+                    'status' => 'false',
+                    'message' => 'Post not found.'
+                ], 200);
+            }
+    
+            // Soft delete by setting is_deleted = 1
+            $post->is_deleted = 1;
+            $post->save();
+
+         DB::table('notifications')
+            ->where('post_id', $post_id)
+            ->delete();
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Post deleted successfully.'
+            ], 200);
+    
+        } catch (Exception $e) {
+            Log::error('Error deleting post: ' . $e->getMessage());
+    
+            return response()->json([
+                'status' => 'false',
+                'message' => 'An error occurred. Please try again later.'
+            ], 200);
+        }
+    }
+    
 
 
 }

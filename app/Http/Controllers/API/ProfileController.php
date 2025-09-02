@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Crypt;
 use App\Helpers\Helper;
+use App\Models\Product;
+use App\Models\Appointment;
 class ProfileController extends Controller
 {
 
@@ -450,17 +452,31 @@ class ProfileController extends Controller
 
            
             $users = User::where('id', $post_user_id)
-            ->with(['posts' => function ($query) {
-                $query->with('postimages')->orderBy('created_at', 'desc');
-            }])
-            ->get();
+                ->with([
+                    'posts' => function($query) {
+                        $query->with([
+                            'postimages',
+                            'comments.sender',
+                            'comments.receiver',
+                            'comments.replies'
+                        ])->where('is_deleted', 0)->orderBy('created_at', 'desc');
+                    }
+                ])
+                ->get();
         
+                $tablex = collect([
+                    'appointment' => Appointment::where('user_id', $userid)->exists(),
+                    'product'     => Product::where('user_id', $userid)->exists(),
+                ])->filter()->keys()->first();
+                
+                $exist_f = $tablex ?? 'none';
         
         
             return response()->json([
                 'status' => 'success',
                 'message' => 'User find successfully.',
-                'data' => $users
+                'data' => $users,
+                'existin' => $exist_f
             ], 200);
 
         } catch (Exception $e) {

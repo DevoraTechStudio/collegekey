@@ -12,7 +12,7 @@ if (!function_exists('getFirebaseAccessToken')) {
     function getFirebaseAccessToken()
     {
         $path = public_path('Collagekey.json');
- // your service account JSON
+        // your service account JSON
 
         if (!file_exists($path)) {
             throw new \Exception("Firebase service account file not found.");
@@ -51,7 +51,7 @@ if (!function_exists('getFirebaseProjectId')) {
  * Send Firebase Push Notification using CURL
  */
 if (!function_exists('sendFirebaseMessageWithCurl')) {
-    function sendFirebaseMessageWithCurl($deviceToken, $title, $body)
+    function sendFirebaseMessageWithCurl($deviceToken, $title, $body, $data = [])
     {
         try {
             $accessToken = getFirebaseAccessToken();
@@ -70,9 +70,8 @@ if (!function_exists('sendFirebaseMessageWithCurl')) {
                         'title' => $title,
                         'body' => $body,
                     ],
-                    'data' => [
-                        'notification_type' => 'custom_type',
-                    ],
+                    'data' => $data,
+
                     'android' => [
                         'ttl' => '86400s',
                         'notification' => [

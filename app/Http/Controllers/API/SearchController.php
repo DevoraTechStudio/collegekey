@@ -137,7 +137,7 @@ class SearchController extends Controller
             // If the token is valid, fetch the roles
 
 
-            $Posts = Post::with('postimages')->where('user_id', $user_id)->get();
+            $Posts = Post::with('postimages')->where('is_deleted', 0)->where('user_id', $user_id)->get();
 
             if ($Posts->isNotEmpty()) {
                 return response()->json([
@@ -221,7 +221,13 @@ class SearchController extends Controller
             $userIds = $users->pluck('id');
     
             // Fetch all posts for users with the given role
-            $posts = Post::with(['postimages', 'user'])->whereIn('user_id', $userIds)->orderBy('created_at', 'desc');
+            $posts = Post::with([
+        'postimages', 
+        'user',
+        'comments.sender',    // Load comments with sender
+        'comments.receiver',  // Load comments with receiver
+        'comments.replies'   // Load replies for each comment
+    ])->where('is_deleted', 0)->whereIn('user_id', $userIds)->orderBy('created_at', 'desc');
             if ($page_request === null) {
                 $post = $posts->get();
             } else {
@@ -269,7 +275,7 @@ class SearchController extends Controller
         $userIds = $users->pluck('id');
     
         // Fetch all posts for users with the given role, including related images and user info
-        $posts = Post::with(['postimages', 'user'])->whereIn('user_id', $userIds)->orderBy('created_at', 'desc');
+        $posts = Post::with(['postimages', 'user'])->where('is_deleted', 0)->whereIn('user_id', $userIds)->orderBy('created_at', 'desc');
         if ($page_request === null) {
             $post = $posts->get();
         } else {

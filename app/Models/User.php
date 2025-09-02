@@ -85,5 +85,14 @@ class User extends Authenticatable  // Extend Authenticatable instead of Model
     //         $query->where('is_deleted', 0);
     //     });
     // }
-
+    public function clubType()
+    {
+        return $this->belongsTo(Clubbusines::class, 'clubtype');
+    }
+    
+    public function businessType()
+    {
+        return $this->belongsTo(Clubbusines::class, 'businesstype');
+    }
+    
 }

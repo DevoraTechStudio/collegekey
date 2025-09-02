@@ -84,6 +84,9 @@ class CommentController extends Controller
             'image' => $imageName,
         ]);
         $posts = Post::with('user')->find($post_id);
+        $sender = User::find($sender_id);
+        $postuserdata = User::find($posts->user_id);
+
 
         //   Send event to only the receiver
         //   event(new CommentPosted($comment));
@@ -93,30 +96,62 @@ class CommentController extends Controller
             'sender_id' => $sender_id,
             'post_id' => $post_id,
             'comment_id' => $comment_id,
-            'message' => 'Comment on ' . $posts->user->user_name . ' ' . $posts->post_type . ' Post',
+            // 'message' => $sender->user_name . 'Comment on ' . $posts->user->user_name . ' ' . $posts->post_type . ' Post',
+            'message' => $sender->user_name . ' commented on ' . $posts->user->user_name . "'s " . $posts->post_type . ' post.',
             'type' => $posts->post_type,
             'notify_type' => $notify_type,
         ]);
 
         // Get the FCM tokens of the post owner and the receiver
         $deviceTokens = User::whereNotNull('fcm_token')
-            ->whereIn('id', [$posts->user->id, $receiver_id])  // Post owner and receiver
-            ->where('id', '!=', $sender_id) // Exclude the sender
+            ->where('university_name', $user->university_name)
+            ->where('id', '!=', $sender_id)
             ->pluck('fcm_token')
             ->toArray();
 
-        // Send push notification if tokens are available
-        // if (!empty($deviceTokens)) {
-        //     $response = $this->sendNotification($deviceTokens, 'New Comment', $Notifications->message);
-        // }
+        $extraData = [
+            'notification_type' => 'comment',
+
+            // Comment Data
+            'comment_id' => (string) $comment->id,
+            'comment_post_id' => (string) $comment->post_id,
+            'comment_sender_id' => (string) $comment->sender_id,
+            'comment_text' => $comment->comment ?? '',
+            'comment_receiver_id' => (string) ($comment->receiver_id ?? ''),
+            'comment_parent_id' => (string) ($comment->parent_comment_id ?? ''),
+            'comment_image' => $comment->image ?? '',
+            'comment_created_at' => $comment->created_at->toDateTimeString(),
+            // User (Sender) Data
+            'user_id' => (string) $sender->id,
+            'user_name' => $sender->user_name ?? '',
+            'user_profile_image' => $sender->image ?? '',
+            'user_cloud_flare_url' => $sender->cloud_flare_url ?? '',
+            
+            'post_caption' => $posts->caption ?? '',
+
+            'post_user_id' => (string) $posts->user_id,
+            'post_user_name' => $postuserdata->user_name ?? '',
+            'post_user_role' => $postuserdata->role ?? '',
+            'post_user_cloud_flare_url' => $postuserdata->cloud_flare_url ?? '',
+          
+        ];
+      
+        
+    
+        // Send push notifications
+        $responses = [];
         if (!empty($deviceTokens)) {
-            $response = sendFirebaseMessageWithCurl(
-                $deviceTokens,
-                'New Comment',
-                $Notifications->message
-            );
+            foreach ($deviceTokens as $token) {
+                $response = sendFirebaseMessageWithCurl(
+                    $token,
+                    'New Comment ',
+                    $Notifications->message,
+                    $extraData
+                );
+                $responses[] = $response;
+                \Log::info('FCM response for token: ' . $token, $response);
+            }
         }
-        // dd($response);
 
 
         return response()->json([
@@ -126,15 +161,15 @@ class CommentController extends Controller
             'response' => $response,
         ], 200);
     }
-// add these for push noty
+    // add these for push noty
 
-//     $deviceTokens = User::whereNotNull('fcm_token')
+    //     $deviceTokens = User::whereNotNull('fcm_token')
 //     ->where('university_name', $user->university_name)
 //     ->where('id', '!=', $sender_id)
 //     ->pluck('fcm_token')
 //     ->toArray();
 
-// // Send push notifications
+    // // Send push notifications
 // $responses = [];
 // if (!empty($deviceTokens)) {
 //     foreach ($deviceTokens as $token) {
@@ -265,7 +300,7 @@ class CommentController extends Controller
             ], 200);
         }
     }
-    public function getcomments(Request $request)
+    public function getcomments13old(Request $request)
     {
         $encryptedValue = $request['encryptedvalue'];
         $requestdata = Helper::decryptData($encryptedValue);
@@ -314,6 +349,51 @@ class CommentController extends Controller
             ], 200);
         }
     }
-
+    public function getcomments(Request $request)
+    {
+        $encryptedValue = $request['encryptedvalue'];
+        $requestdata = Helper::decryptData($encryptedValue);
+    
+        $userid = $requestdata['userid'] ?? null;
+        $verifytoken = $requestdata['verifytoken'] ?? null;
+        $post_id = $requestdata['post_id'] ?? null;
+        $page_request = $requestdata['page_request'] ?? 1;
+        $per_page = 10;
+    
+        $user = User::find($userid);
+        if (!$user) {
+            return response()->json([
+                'status' => 'false',
+                'message' => 'User not found.'
+            ], 200);
+        }
+    
+        if ($user->verifytoken !== $verifytoken) {
+            return response()->json([
+                'status' => 'false',
+                'message' => 'Invalid token.'
+            ], 200);
+        }
+    
+        $comments = Comment::with(['sender', 'replies'])
+            ->where('post_id', $post_id)
+            ->whereNull('parent_comment_id') // Only top-level comments
+            ->orderBy('created_at', 'desc')
+            ->paginate($per_page, ['*'], 'page', $page_request);
+    
+        if ($comments->isNotEmpty()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Comments retrieved successfully',
+                'data' => $comments
+            ], 200);
+        } else {
+            return response()->json([
+                'status' => 'false',
+                'message' => 'No comments found'
+            ], 200);
+        }
+    }
+    
 }
 

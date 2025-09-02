@@ -21,7 +21,7 @@ class Postimages extends Model
     }
     protected $table = 'post_images'; // Specify the table name
 
-    protected $fillable = ['post_id', 'images', 'cloud_flare_url'];
+    protected $fillable = ['post_id', 'images', 'cloud_flare_url' ,'thumbnail'];
 
     // Define relationship with users
     // public function users()

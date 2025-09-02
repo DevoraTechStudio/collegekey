@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 
 use Illuminate\Support\Facades\Session;
+use App\Models\Post;
 $db_coon = Session::get('db_conn');
 class Clubbusines extends Model
 {
@@ -28,5 +29,10 @@ class Clubbusines extends Model
     // {
     //     return $this->hasMany(User::class, 'role');
     // }
+
+    public function posts()
+    {
+        return $this->hasMany(Post::class, 'clubbusiness_id', 'id');
+    }
 }
 

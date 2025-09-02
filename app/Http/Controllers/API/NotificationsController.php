@@ -195,4 +195,108 @@ class NotificationsController extends Controller
     }
 }
 
+
+
+public function unreadNotifications(Request $request)
+{
+    $encryptedValue = $request['encryptedvalue'];
+    $requestdata = Helper::decryptData($encryptedValue);
+
+    $userid = $requestdata['userid'] ?? null;
+    $verifytoken = $requestdata['verifytoken'] ?? null;
+
+    try {
+        $user = User::find($userid);
+
+        if (!$user) {
+            return response()->json([
+                'status' => 'false',
+                'message' => 'User not found.'
+            ], 200);
+        }
+
+        if ($user->verifytoken !== $verifytoken) {
+            return response()->json([
+                'status' => 'false',
+                'message' => 'Invalid token.'
+            ], 200);
+        }
+
+        $unreadNotifications = Notification::where('sender_id', $userid)
+            ->where('is_read', 0)
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        if ($unreadNotifications->isNotEmpty()) {
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Unread notifications found.',
+                'data' => $unreadNotifications
+            ], 200);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'No unread notifications.'
+        ], 200);
+
+    } catch (Exception $e) {
+        Log::error('Error fetching unread notifications: ' . $e->getMessage());
+
+        return response()->json([
+            'status' => 'false',
+            'message' => 'An error occurred. Please try again later.'
+        ], 200);
+    }
+}
+
+public function markNotificationsAsRead(Request $request)
+{
+    $encryptedValue = $request['encryptedvalue'];
+    $requestdata = Helper::decryptData($encryptedValue);
+
+    $userid = $requestdata['userid'] ?? null;
+    $verifytoken = $requestdata['verifytoken'] ?? null;
+
+    try {
+        $user = User::find($userid);
+
+        if (!$user) {
+            return response()->json([
+                'status' => 'false',
+                'message' => 'User not found.'
+            ], 200);
+        }
+
+        if ($user->verifytoken !== $verifytoken) {
+            return response()->json([
+                'status' => 'false',
+                'message' => 'Invalid token.'
+            ], 200);
+        }
+
+        // Update all unread notifications for the user
+        $updated = Notification::where('sender_id', $userid)
+            ->where('is_read', 0)
+            ->update(['is_read' => 1]);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $updated > 0 
+                ? 'Notifications marked as read.' 
+                : 'No unread notifications to update.'
+        ], 200);
+
+    } catch (Exception $e) {
+        Log::error('Error updating notifications: ' . $e->getMessage());
+
+        return response()->json([
+            'status' => 'false',
+            'message' => 'An error occurred. Please try again later.'
+        ], 200);
+    }
+}
+
+
+
 }

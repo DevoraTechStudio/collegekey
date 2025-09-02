@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
-
+use Illuminate\Support\Facades\DB;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Clubbusines;
@@ -351,33 +351,52 @@ class SignupController extends Controller
                 'businesstype' => $businesstype_id,
                 'verifytoken' => 'testuniconnact',
                 'university_name' => $university_name,
-                'cloud_flare_url' => $cloud_flare_urls, // Store URLs as array
-                'image' => $images, // Store image names as array
+                'cloud_flare_url' => $cloud_flare_urls,
+                'image' => $images, 
                 'fcm_token' => $fcm_token,
             ]);
 
-            $existingStudents = User::where('university_name', $university_name)
-                ->where('id', '!=', $user->id)
-                ->get();
+            $userdata = User::where('email', $email)->first();
+            $extraData = [
+                'notification_type' => 'new user',
+                'user_name' =>  $userdata->user_name,
+                'email' =>$userdata->email,
+                'role' => $userdata->role,
+                'businessurl' => $userdata->businessurl ?? '',
+                'cluburl' => $userdata->cluburl ?? '',
+                'clubtype' => $userdata->clubtype ?? '',
+                'businesstype' => $userdata->businesstype ?? '',
+                'university_name' => $userdata->university_name ?? '',
+                'cloud_flare_url' => $userdata->cloud_flare_url ?? '',
+                'image' => $userdata->image ?? '', 
+                
+            ];
 
-            if (!empty($clubtype_id) || !empty($businesstype_id)) {
-                foreach ($existingStudents as $student) {
-                    $type = !empty($clubtype_id) ? "club" : "business";
-                    $notify_type = 'new_user';
-                    $message = 'A new ' . $type . ', "' . $user_name . '", has been registered at ' . $university_name . '. Check it out!';
+            // Notify users in the same university if the role is not 'personal'
+            if (($user->role !== 'personal') && (!empty($clubtype_id) || !empty($businesstype_id))) {
+                $type = !empty($clubtype_id) ? "club" : "business";
+                $notify_type = 'new_user';
+                $message = 'A new ' . $type . ', "' . $user_name . '", has been registered at ' . $university_name . '. Check it out!';
 
+                $deviceTokens = User::whereNotNull('fcm_token')
+                    ->where('university_name', $university_name)
+                    ->where('id', '!=', $user->id)
+                    ->pluck('fcm_token')
+                    ->toArray();
+
+                foreach ($deviceTokens as $token) {
                     Notification::create([
                         'sender_id' => $user->id,
                         'message' => $message,
                         'type' => $type,
                         'notify_type' => $notify_type,
-
-
                     ]);
 
-                    Helper::sendPushNotification($student->fcm_token, "New $type at $university_name", $message);
+                    $response = sendFirebaseMessageWithCurl($token, "New $type at $university_name", $message,$extraData);
+                    \Log::info('FCM response for token: ' . $token, $response);
                 }
             }
+
 
             return response()->json([
                 'status' => 'success',
@@ -399,7 +418,7 @@ class SignupController extends Controller
         try {
             $encryptedValue = $request['encryptedvalue'];
             $decryptdata = Helper::decryptData($encryptedValue);
-    
+
             $user_name = $decryptdata['user_name'] ?? null;
             $email = $decryptdata['email'] ?? null;
             $password = $decryptdata['password'] ?? null;
@@ -414,20 +433,20 @@ class SignupController extends Controller
             $images = $decryptdata['image'] ?? [];
             $cloud_flare_urls = $decryptdata['cloud_flare_url'] ?? [];
             $fcm_token = $decryptdata['fcm_token'] ?? null;
-    
+
             $validator = Validator::make($decryptdata, [
                 'user_name' => 'required|string|max:255|unique:users,user_name',
                 'email' => 'required|email|max:255|unique:users,email',
                 'password' => 'required|string|min:4',
             ]);
-    
+
             if ($validator->fails()) {
                 return response()->json([
                     'status' => 'false',
                     'message' => $validator->errors(),
                 ], 200);
             }
-    
+
             if ($customclubtype) {
                 $custom_club = Clubbusines::create([
                     'type' => "club",
@@ -438,7 +457,7 @@ class SignupController extends Controller
             } else {
                 $clubtype_id = $clubtype;
             }
-    
+
             if ($custombusinesstype) {
                 $custom_busines = Clubbusines::create([
                     "type" => "business",
@@ -449,7 +468,7 @@ class SignupController extends Controller
             } else {
                 $businesstype_id = $businesstype;
             }
-    
+
             $user = User::create([
                 'user_name' => $user_name,
                 'email' => $email,
@@ -465,19 +484,19 @@ class SignupController extends Controller
                 'image' => $images,
                 'fcm_token' => $fcm_token,
             ]);
-    
+
             // Notify users in the same university
             if (!empty($clubtype_id) || !empty($businesstype_id)) {
                 $type = !empty($clubtype_id) ? "club" : "business";
                 $notify_type = 'new_user';
                 $message = 'A new ' . $type . ', "' . $user_name . '", has been registered at ' . $university_name . '. Check it out!';
-    
+
                 $deviceTokens = User::whereNotNull('fcm_token')
                     ->where('university_name', $university_name)
                     ->where('id', '!=', $user->id)
                     ->pluck('fcm_token')
                     ->toArray();
-    
+
                 foreach ($deviceTokens as $token) {
                     Notification::create([
                         'sender_id' => $user->id,
@@ -485,28 +504,28 @@ class SignupController extends Controller
                         'type' => $type,
                         'notify_type' => $notify_type,
                     ]);
-    
+
                     $response = sendFirebaseMessageWithCurl($token, "New $type at $university_name", $message);
                     \Log::info('FCM response for token: ' . $token, $response);
                 }
             }
-    
+
             return response()->json([
                 'status' => 'success',
                 'message' => 'User created successfully.',
                 'data' => $user
             ], 200);
-    
+
         } catch (Exception $e) {
             Log::error('Error: ' . $e->getMessage());
-    
+
             return response()->json([
                 'status' => 'false',
                 'message' => 'An error occurred. Please try again later.'
             ], 200);
         }
     }
-    
+
 
     public function index123(Request $request)
     {
@@ -671,14 +690,14 @@ class SignupController extends Controller
                     $user->is_deleted = 0;
                     $user->save();
                 }
-            
+
                 return response()->json([
                     'status' => 'success',
                     'message' => 'User Login successfully.',
                     'data' => $user
                 ], 200);
             }
-            
+
 
             return response()->json([
                 'status' => 'false',
@@ -867,87 +886,159 @@ class SignupController extends Controller
         try {
             $encryptedValue = $request['encryptedvalue'];
             $requestdata = Helper::decryptData($encryptedValue);
-    
+
             $email = $requestdata['email'] ?? null;
-    
+
             if (!$email) {
                 return response()->json([
                     'status' => 'false',
                     'message' => 'Email is required',
                 ], 400);
             }
-    
+
             $user = User::where('email', $email)->first();
-    
+
             if (!$user) {
                 return response()->json([
                     'status' => 'false',
                     'message' => 'User not found',
                 ], 404);
             }
-    
+
             $user->fcm_token = null;
             $user->save();
-    
+
             return response()->json([
                 'status' => 'success',
                 'message' => 'Logout successfully',
             ], 200);
-    
+
         } catch (\Exception $e) {
             \Log::error('Logout Error: ' . $e->getMessage());
-    
+
             return response()->json([
                 'status' => 'false',
                 'message' => 'Something went wrong during logout.',
             ], 500);
         }
     }
-    
+
     // app/Http/Controllers/UserController.php
-    public function deleteAccount(Request $request)
+    public function deleteAccountold(Request $request)
     {
         try {
             $encryptedValue = $request['encryptedvalue'];
             $decryptdata = Helper::decryptData($encryptedValue);
-    // return $decryptdata;
+            // return $decryptdata;
             $user_id = $decryptdata['userid'] ?? null;
-    
+
             if (!$user_id) {
                 return response()->json([
                     'status' => 'false',
                     'message' => 'User ID not found in request.',
                 ], 400);
             }
-    
+
             $user = User::where('id', $user_id)->where('is_deleted', 0)->first();
-    
+
             if (!$user) {
                 return response()->json([
                     'status' => 'false',
                     'message' => 'User not found or already deleted.',
                 ], 404);
             }
-    
+
             // Soft-delete by setting is_deleted = 1
             $user->is_deleted = 1;
             $user->save();
-    
+
             return response()->json([
                 'status' => 'success',
                 'message' => 'Account deleted successfully.',
             ], 200);
-    
+
         } catch (\Exception $e) {
             \Log::error('Delete Account Error: ' . $e->getMessage());
-    
+
             return response()->json([
                 'status' => 'false',
                 'message' => 'Something went wrong. Please try again later.',
             ], 500);
         }
     }
-    
+
+
+
+public function deleteAccount(Request $request)
+{
+    try {
+        $encryptedValue = $request['encryptedvalue'];
+        $decryptdata = Helper::decryptData($encryptedValue);
+        \Log::info('Decrypted data:', $decryptdata);
+
+        $user_id = $decryptdata['userid'] ?? null;
+
+        if (!$user_id) {
+            return response()->json([
+                'status' => 'false',
+                'message' => 'User ID not found in request.',
+            ], 400);
+        }
+
+        $user = User::find($user_id);
+
+        if (!$user) {
+            return response()->json([
+                'status' => 'false',
+                'message' => 'User not found.',
+            ], 404);
+        }
+
+        // Delete messages where the user is sender or receiver
+        DB::table('messages')
+            ->where('sender_id', $user_id)
+            ->orWhere('receiver_id', $user_id)
+            ->delete();
+
+        // Delete notifications where the user is the sender
+        DB::table('notifications')
+            ->where('sender_id', $user_id)
+            ->delete();
+
+        // Delete saved posts
+        DB::table('saved_posts')
+            ->where('user_id', $user_id)
+            ->delete();
+
+        // Delete hidden posts (if user has hidden any)
+        DB::table('hidepost')
+            ->where('user_id', $user_id)
+            ->delete();
+
+        // Delete hide_account entries (if user has hidden others or is hidden)
+        DB::table('hideaccount')
+            ->where('user_id', $user_id)
+            ->delete();
+
+        // Delete user (hard delete)
+        $user->delete();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Account and all related data deleted successfully.',
+        ], 200);
+
+   } catch (\Exception $e) {
+    \Log::error('Delete Account Error: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+
+    return response()->json([
+        'status' => 'false',
+        'message' => 'Error: ' . $e->getMessage(),
+    ], 500);
+}
+
+}
+
 
 
 }

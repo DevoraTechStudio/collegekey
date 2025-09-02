@@ -9,7 +9,7 @@ class Message extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['sender_id', 'receiver_id', 'message','image','cloud_flare_url','is_read'];
+    protected $fillable = ['sender_id', 'receiver_id','group_id', 'message','image','cloud_flare_url','is_read','add_money','note'];
 
     public function sender()
     {

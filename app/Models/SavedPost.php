@@ -29,4 +29,5 @@ class SavedPost extends Model
     {
         return $this->belongsTo(Postimages::class, 'post_id');
     }
+    
 }

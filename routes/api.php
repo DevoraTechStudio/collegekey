@@ -16,6 +16,9 @@ use App\Http\Controllers\API\NotificationsController;
 use App\Http\Controllers\API\EmailverfiyController;
 use App\Http\Controllers\API\ClubbusinessController;
 use Symfony\Component\HttpKernel\Profiler\Profile;
+use App\Http\Controllers\API\ProductController;
+use App\Http\Controllers\API\AppointmentController;
+
 
 /*
 |--------------------------------------------------------------------------
@@ -53,6 +56,7 @@ Route::post('/mypost', [PostsController::class, 'mypost'])->name('mypost');
 
 Route::post('/addpost', [PostsController::class, 'addpost'])->name('addpost'); 
 Route::post('/savepost', [PostsController::class, 'savepost'])->name('savepost'); 
+Route::post('/deletepost', [PostsController::class, 'deletepost'])->name('deletepost'); 
 Route::post('/showsavepost', [PostsController::class, 'showsavepost'])->name('showsavepost'); 
 Route::post('/hidepost', [HideController::class, 'hidepost'])->name('hidepost'); 
 Route::post('/hideaccount', [HideController::class, 'hideaccount'])->name('hideaccount'); 
@@ -66,23 +70,50 @@ Route::post('/getuserpostsbyrole', [SearchController::class, 'getUserPostsByRole
 Route::post('/verfiycollage', action: [EmailverfiyController::class, 'verfiycollage'])->name('verfiycollage'); 
 Route::post('/getWebsiteTitle', action: [EmailverfiyController::class, 'getWebsiteTitle'])->name('getWebsiteTitle'); 
 
-
-
-
-
 Route::post('/comments', [CommentController::class, 'store']);
 Route::post('/getcomments', [CommentController::class, 'getcomments']);
 Route::post('/notifications', [NotificationsController::class, 'notifications']);
+Route::post('/unreadnotifications', [NotificationsController::class, 'unreadNotifications']);
+Route::post('/marknotificationsasread', [NotificationsController::class, 'markNotificationsAsRead']);
 Route::post('/clubbusinesstype', [ClubbusinessController::class, 'clubbusinesstype']);
 Route::post('/searchpostontype', [ClubbusinessController::class, 'searchpostontype']);
-
-
-
-
-
 
 Route::post('/sendmessage', [ChatController::class, 'sendmessage']);
 Route::post('/messagefetch', [ChatController::class, 'messagefetch']);
 Route::post('/messageread', [ChatController::class, 'messageread']);
 Route::post('/chatlist', [ChatController::class, 'chatlist']);
+Route::post('/getgroup', [ChatController::class, 'getgroup']);
+Route::post('/chatlistx', [ChatController::class, 'chatlistx']);
+
 // });
+
+//Get Users By University
+Route::post('/getusers', [ChatController::class, 'getusers']);
+Route::post('/creategroup', [ChatController::class, 'creategroup']);
+Route::post('/editgroup', [ChatController::class, 'editgroup']);
+Route::post('/deletegroup', [ChatController::class, 'deletegroup']);
+Route::post('/exitgroup', [ChatController::class, 'exitgroup']);
+
+//Product
+Route::post('/addproduct', [ProductController::class, 'addproduct'])->name('addproduct'); 
+Route::post('/editproduct', [ProductController::class, 'editproduct'])->name('editproduct'); 
+Route::post('/showproduct', [ProductController::class, 'showproduct'])->name('showproduct');
+Route::post('/deleteproduct', [ProductController::class, 'deleteproduct'])->name('deleteproduct');
+
+
+
+//Product Category
+Route::post('/addproductcat', [ProductController::class, 'addproductcat'])->name('addproductcat'); 
+Route::post('/saveproductcat', [ProductController::class, 'saveproductcat'])->name('saveproductcat'); 
+Route::post('/showsaveproductcat', [ProductController::class, 'showsaveproductcat'])->name('showsaveproductcat');
+
+
+//WorkService
+Route::post('/addservice', [AppointmentController::class, 'addservice'])->name('addservice'); 
+Route::post('/showservice', [AppointmentController::class, 'showservice'])->name('showservice');
+
+//Appointment
+Route::post('/addappointment', [AppointmentController::class, 'addappointment'])->name('addappointment'); 
+Route::post('/editappointment', [AppointmentController::class, 'editappointment'])->name('editappointment'); 
+Route::post('/showappointment', [AppointmentController::class, 'showappointment'])->name('showappointment');
+Route::post('/deleteappointment', [AppointmentController::class, 'deleteappointment'])->name('deleteappointment');

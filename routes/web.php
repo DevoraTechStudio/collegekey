@@ -20,6 +20,8 @@ Route::get('/test-fcm', function () {
     dd($result);
 });
 
+route::view('privacypolicy','privacypolicy');
+route::view('termsandcondition','termsandcondition');
 
 // Show login form
 Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
